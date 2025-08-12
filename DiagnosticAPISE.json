@@ -1,0 +1,685 @@
+[
+    {
+        "id": "main-flow",
+        "type": "tab",
+        "label": "Sistema Hipertensión",
+        "disabled": false,
+        "info": ""
+    },
+    {
+        "id": "save-patient-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "POST /save-patient",
+        "url": "/save-patient",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 110,
+        "y": 80,
+        "wires": [
+            [
+                "cors-headers"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "// Configurar CORS para Flet\nmsg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 300,
+        "y": 80,
+        "wires": [
+            [
+                "process-patient-data"
+            ]
+        ]
+    },
+    {
+        "id": "process-patient-data",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Process Patient Data",
+        "func": "const patient = msg.payload;\n\n// Log para debug\nnode.log('Datos recibidos: ' + JSON.stringify(patient));\n\n// Validar campos obligatorios\nif (!patient.nombre_completo || !patient.email || !patient.edad) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"Faltan campos obligatorios: nombre_completo, email, edad\" \n    };\n    return msg;\n}\n\n// Validar tipos de datos\ntry {\n    const edad = parseInt(patient.edad);\n    const peso = parseFloat(patient.peso);\n    const altura = parseFloat(patient.altura);\n    \n    if (isNaN(edad) || isNaN(peso) || isNaN(altura)) {\n        msg.statusCode = 400;\n        msg.payload = { \n            success: false,\n            error: \"Valores numéricos inválidos\" \n        };\n        return msg;\n    }\n} catch (e) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"Error en validación de datos: \" + e.message \n    };\n    return msg;\n}\n\n// Preparar query SQL\nmsg.topic = `INSERT INTO paciente \n    (nombre_completo, edad, peso, genero, numero_telefono, email, altura, telegram) \n    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;\n\nmsg.payload = [\n    patient.nombre_completo,\n    parseInt(patient.edad),\n    parseFloat(patient.peso),\n    patient.genero,\n    patient.numero_telefono,\n    patient.email,\n    parseFloat(patient.altura),\n    patient.telegram || null\n];\n\nnode.log('Query SQL: ' + msg.topic);\nnode.log('Parámetros: ' + JSON.stringify(msg.payload));\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 80,
+        "wires": [
+            [
+                "mysql-insert-patient"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-insert-patient",
+        "type": "mysql",
+        "z": "main-flow",
+        "mydb": "mysql-config",
+        "name": "Insert Patient",
+        "x": 690,
+        "y": 80,
+        "wires": [
+            [
+                "format-insert-response"
+            ]
+        ]
+    },
+    {
+        "id": "format-insert-response",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Format Insert Response",
+        "func": "node.log('Resultado MySQL: ' + JSON.stringify(msg.payload));\n\nif (msg.payload && msg.payload.affectedRows > 0) {\n    msg.payload = {\n        success: true,\n        message: \"Paciente guardado exitosamente\",\n        patient_id: msg.payload.insertId\n    };\n    msg.statusCode = 200;\n} else {\n    msg.payload = {\n        success: false,\n        message: \"Error al guardar paciente en la base de datos\",\n        details: msg.payload\n    };\n    msg.statusCode = 500;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 910,
+        "y": 80,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "get-patients-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "GET /get-patients",
+        "url": "/get-patients",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 100,
+        "y": 140,
+        "wires": [
+            [
+                "cors-headers-2"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers-2",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "msg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 280,
+        "y": 140,
+        "wires": [
+            [
+                "query-all-patients"
+            ]
+        ]
+    },
+    {
+        "id": "query-all-patients",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Query All Patients",
+        "func": "msg.topic = `SELECT \n    id, \n    nombre_completo, \n    edad, \n    peso,\n    genero,\n    numero_telefono,\n    email, \n    altura, \n    telegram,\n    DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') as fecha_registro\nFROM paciente \nORDER BY id DESC`;\n\nmsg.payload = [];\n\nnode.log('Ejecutando query: ' + msg.topic);\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 490,
+        "y": 140,
+        "wires": [
+            [
+                "mysql-select-patients"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-select-patients",
+        "type": "mysql",
+        "z": "main-flow",
+        "mydb": "mysql-config",
+        "name": "Get Patients",
+        "x": 670,
+        "y": 140,
+        "wires": [
+            [
+                "format-patients-response"
+            ]
+        ]
+    },
+    {
+        "id": "format-patients-response",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Format Patients Response",
+        "func": "node.log('Pacientes encontrados: ' + (msg.payload ? msg.payload.length : 0));\n\nif (msg.payload) {\n    msg.payload = msg.payload || [];\n    msg.statusCode = 200;\n} else {\n    msg.payload = [];\n    msg.statusCode = 200;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 880,
+        "y": 140,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "ai-diagnosis-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "POST /ai-diagnosis",
+        "url": "/ai-diagnosis",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 110,
+        "y": 260,
+        "wires": [
+            [
+                "cors-headers-3"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers-3",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "msg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 300,
+        "y": 260,
+        "wires": [
+            [
+                "process-ai-diagnosis"
+            ]
+        ]
+    },
+    {
+        "id": "process-ai-diagnosis",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Process AI Diagnosis",
+        "func": "const userMessage = msg.payload.message;\nconst patientId = msg.payload.patient_id;\n\nnode.log('Mensaje del usuario: ' + userMessage);\nnode.log('ID del paciente: ' + patientId);\n\n// Respuesta simulada de IA especializada en hipertensión\n// En producción, aquí conectarías con OpenAI o tu servicio de IA preferido\nlet aiResponse;\n\nconst symptoms = userMessage.toLowerCase();\n\n// Sistema experto básico para hipertensión\nif (symptoms.includes('dolor de cabeza') || symptoms.includes('cefalea')) {\n    aiResponse = \"El dolor de cabeza puede estar relacionado con hipertensión arterial. Es importante medir su presión arterial. ¿Ha notado otros síntomas como mareos, visión borrosa o palpitaciones? Recomiendo consultar con un médico para una evaluación completa.\";\n} else if (symptoms.includes('mareo') || symptoms.includes('mareado')) {\n    aiResponse = \"Los mareos pueden ser un síntoma de presión arterial elevada o baja. ¿Con qué frecuencia experimenta estos mareos? ¿Se acompañan de otros síntomas? Es recomendable monitorear su presión arterial y consultar con un profesional de la salud.\";\n} else if (symptoms.includes('palpitaciones') || symptoms.includes('corazón')) {\n    aiResponse = \"Las palpitaciones pueden estar relacionadas con problemas cardiovasculares. ¿Siente que su corazón late muy rápido o irregular? ¿Tiene antecedentes familiares de hipertensión? Recomiendo un chequeo cardiológico para descartar hipertensión arterial.\";\n} else if (symptoms.includes('visión borrosa') || symptoms.includes('vista')) {\n    aiResponse = \"La visión borrosa puede ser un síntoma de hipertensión arterial severa. Este es un síntoma que requiere atención médica inmediata. ¿Ha medido su presión arterial recientemente? Por favor, consulte con un médico lo antes posible.\";\n} else if (symptoms.includes('cansancio') || symptoms.includes('fatiga')) {\n    aiResponse = \"La fatiga puede estar relacionada con diversos factores, incluyendo hipertensión. ¿Qué tan severo es el cansancio? ¿Se acompaña de otros síntomas? Sería útil medir su presión arterial y considerar un chequeo médico general.\";\n} else if (symptoms.includes('presión') || symptoms.includes('tensión')) {\n    aiResponse = \"Es muy bueno que esté monitoreando su presión arterial. Los valores normales son menores a 120/80 mmHg. Si sus lecturas están consistentemente por encima de 140/90 mmHg, podría indicar hipertensión. ¿Podría compartir sus mediciones recientes?\";\n} else {\n    aiResponse = \"Gracias por compartir sus síntomas. Para brindarle una mejor evaluación sobre hipertensión arterial, me gustaría conocer más detalles. ¿Ha experimentado dolores de cabeza, mareos, palpitaciones o cambios en la visión? ¿Tiene antecedentes familiares de hipertensión? Siempre recomiendo consultar con un médico para una evaluación profesional.\";\n}\n\n// Agregar disclaimer médico\naiResponse += \"\\n\\n⚠️ Importante: Esta es una evaluación preliminar automatizada. Para un diagnóstico preciso y tratamiento adecuado, siempre consulte con un médico profesional.\";\n\nmsg.payload = {\n    response: aiResponse,\n    patient_id: patientId,\n    user_message: userMessage,\n    timestamp: new Date().toISOString()\n};\n\nmsg.statusCode = 200;\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 260,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "save-diagnosis-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "POST /save-diagnosis",
+        "url": "/save-diagnosis",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 120,
+        "y": 320,
+        "wires": [
+            [
+                "cors-headers-4"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers-4",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "msg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 320,
+        "y": 320,
+        "wires": [
+            [
+                "process-save-diagnosis"
+            ]
+        ]
+    },
+    {
+        "id": "process-save-diagnosis",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Process Save Diagnosis",
+        "func": "const diagnosis = msg.payload.diagnosis;\nconst patientId = msg.payload.patient_id;\n\nnode.log('Guardando diagnóstico para paciente: ' + patientId);\nnode.log('Datos del diagnóstico: ' + JSON.stringify(diagnosis));\n\nif (!patientId) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente requerido\" \n    };\n    return msg;\n}\n\n// Convertir el diagnóstico a JSON string para MySQL\nconst diagnosisJson = JSON.stringify(diagnosis);\n\n// Preparar query para actualizar el diagnóstico\nmsg.topic = \"UPDATE paciente SET diagnostico = ? WHERE id = ?\";\nmsg.payload = [diagnosisJson, patientId];\n\nnode.log('Query: ' + msg.topic);\nnode.log('Parámetros: ' + JSON.stringify(msg.payload));\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 530,
+        "y": 320,
+        "wires": [
+            [
+                "mysql-update-diagnosis"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-update-diagnosis",
+        "type": "mysql",
+        "z": "main-flow",
+        "mydb": "mysql-config",
+        "name": "Update Diagnosis",
+        "x": 750,
+        "y": 320,
+        "wires": [
+            [
+                "format-diagnosis-response"
+            ]
+        ]
+    },
+    {
+        "id": "format-diagnosis-response",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Format Diagnosis Response",
+        "func": "node.log('Resultado actualización diagnóstico: ' + JSON.stringify(msg.payload));\n\nif (msg.payload && msg.payload.affectedRows > 0) {\n    msg.payload = {\n        success: true,\n        message: \"Diagnóstico guardado exitosamente\"\n    };\n    msg.statusCode = 200;\n} else {\n    msg.payload = {\n        success: false,\n        message: \"Error al guardar diagnóstico o paciente no encontrado\"\n    };\n    msg.statusCode = 500;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 320,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "delete-patient-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "DELETE /delete-patient/:id",
+        "url": "/delete-patient/:id",
+        "method": "delete",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 130,
+        "y": 380,
+        "wires": [
+            [
+                "cors-headers-5"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers-5",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "msg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 340,
+        "y": 380,
+        "wires": [
+            [
+                "process-delete-patient"
+            ]
+        ]
+    },
+    {
+        "id": "process-delete-patient",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Process Delete Patient",
+        "func": "const patientId = msg.req.params.id;\n\nnode.log('Eliminando paciente ID: ' + patientId);\n\nif (!patientId) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente requerido\" \n    };\n    return msg;\n}\n\n// Validar que el ID sea numérico\nif (isNaN(parseInt(patientId))) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente inválido\" \n    };\n    return msg;\n}\n\nmsg.topic = \"DELETE FROM paciente WHERE id = ?\";\nmsg.payload = [parseInt(patientId)];\n\nnode.log('Query: ' + msg.topic);\nnode.log('Parámetros: ' + JSON.stringify(msg.payload));\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 540,
+        "y": 380,
+        "wires": [
+            [
+                "mysql-delete-patient"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-delete-patient",
+        "type": "mysql",
+        "z": "main-flow",
+        "mydb": "mysql-config",
+        "name": "Delete Patient",
+        "x": 760,
+        "y": 380,
+        "wires": [
+            [
+                "format-delete-response"
+            ]
+        ]
+    },
+    {
+        "id": "format-delete-response",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Format Delete Response",
+        "func": "node.log('Resultado eliminación: ' + JSON.stringify(msg.payload));\n\nif (msg.payload && msg.payload.affectedRows > 0) {\n    msg.payload = {\n        success: true,\n        message: \"Paciente eliminado exitosamente\"\n    };\n    msg.statusCode = 200;\n} else {\n    msg.payload = {\n        success: false,\n        message: \"Paciente no encontrado o ya fue eliminado\"\n    };\n    msg.statusCode = 404;\n}\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 990,
+        "y": 380,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "options-handler",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "OPTIONS /*",
+        "url": "/*",
+        "method": "options",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 90,
+        "y": 440,
+        "wires": [
+            [
+                "options-response"
+            ]
+        ]
+    },
+    {
+        "id": "options-response",
+        "type": "function",
+        "z": "main-flow",
+        "name": "OPTIONS Response",
+        "func": "// Manejar preflight CORS requests\nmsg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization',\n    'Access-Control-Max-Age': '86400'\n};\n\nmsg.payload = '';\nmsg.statusCode = 200;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 980,
+        "y": 440,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "http-response-1",
+        "type": "http response",
+        "z": "main-flow",
+        "name": "HTTP Response",
+        "statusCode": "",
+        "headers": {},
+        "x": 1440,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "get-patient-detail-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "GET /get-patient/:id",
+        "url": "/get-patient/:id",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 110,
+        "y": 200,
+        "wires": [
+            [
+                "cors-headers-patient-detail"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers-patient-detail",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "msg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 300,
+        "y": 200,
+        "wires": [
+            [
+                "process-patient-detail-request"
+            ]
+        ]
+    },
+    {
+        "id": "process-patient-detail-request",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Process Patient Detail Request",
+        "func": "const patientId = msg.req.params.id;\n\nnode.log('Obteniendo detalles del paciente ID: ' + patientId);\n\nif (!patientId) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente requerido\" \n    };\n    return msg;\n}\n\n// Validar que el ID sea numérico\nif (isNaN(parseInt(patientId))) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente inválido\" \n    };\n    return msg;\n}\n\n// Preparar query para obtener paciente específico con todos los detalles\nmsg.topic = `SELECT \n    id, \n    nombre_completo, \n    edad, \n    peso,\n    genero,\n    numero_telefono,\n    email, \n    altura, \n    telegram,\n    diagnostico,\n    chat_id,\n    created_at,\n    updated_at\nFROM paciente \nWHERE id = ?\nLIMIT 1`;\n\nmsg.payload = [parseInt(patientId)];\n\nnode.log('Query: ' + msg.topic);\nnode.log('Parámetros: ' + JSON.stringify(msg.payload));\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 530,
+        "y": 200,
+        "wires": [
+            [
+                "mysql-get-patient-detail"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-get-patient-detail",
+        "type": "mysql",
+        "z": "main-flow",
+        "mydb": "mysql-config",
+        "name": "Get Patient Detail",
+        "x": 770,
+        "y": 200,
+        "wires": [
+            [
+                "format-patient-detail-response"
+            ]
+        ]
+    },
+    {
+        "id": "format-patient-detail-response",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Format Patient Detail Response",
+        "func": "node.log('Resultado consulta paciente: ' + JSON.stringify(msg.payload));\n\nif (msg.payload && msg.payload.length > 0) {\n    const patient = msg.payload[0];\n    \n    // Procesar diagnóstico JSON si existe\n    if (patient.diagnostico) {\n        try {\n            // Si ya es un objeto, mantenerlo; si es string, parsearlo\n            if (typeof patient.diagnostico === 'string') {\n                patient.diagnostico = JSON.parse(patient.diagnostico);\n            }\n        } catch (e) {\n            node.warn('Error al parsear diagnóstico JSON: ' + e.message);\n            patient.diagnostico = null;\n        }\n    }\n    \n    // Formatear fechas para mejor legibilidad\n    if (patient.created_at) {\n        patient.created_at = patient.created_at.toISOString();\n    }\n    if (patient.updated_at) {\n        patient.updated_at = patient.updated_at.toISOString();\n    }\n    \n    msg.payload = patient;\n    msg.statusCode = 200;\n    \n    node.log('Paciente encontrado: ' + patient.nombre_completo);\n} else {\n    msg.payload = {\n        success: false,\n        message: \"Paciente no encontrado\",\n        error: \"No existe un paciente con el ID proporcionado\"\n    };\n    msg.statusCode = 404;\n    \n    node.log('Paciente no encontrado');\n}\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1010,
+        "y": 200,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "export-diagnosis-pdf-http",
+        "type": "http in",
+        "z": "main-flow",
+        "name": "POST /export-diagnosis-pdf",
+        "url": "/export-diagnosis-pdf",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 140,
+        "y": 500,
+        "wires": [
+            [
+                "cors-headers-pdf"
+            ]
+        ]
+    },
+    {
+        "id": "cors-headers-pdf",
+        "type": "function",
+        "z": "main-flow",
+        "name": "CORS Headers",
+        "func": "msg.headers = {\n    'Access-Control-Allow-Origin': '*',\n    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',\n    'Access-Control-Allow-Headers': 'Content-Type, Authorization'\n};\n\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 360,
+        "y": 500,
+        "wires": [
+            [
+                "process-pdf-request"
+            ]
+        ]
+    },
+    {
+        "id": "process-pdf-request",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Process PDF Request",
+        "func": "const patientId = msg.payload.patient_id;\n\nnode.log('Generando PDF para paciente ID: ' + patientId);\n\nif (!patientId) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente requerido\" \n    };\n    return msg;\n}\n\n// Validar que el ID sea numérico\nif (isNaN(parseInt(patientId))) {\n    msg.statusCode = 400;\n    msg.payload = { \n        success: false,\n        error: \"ID de paciente inválido\" \n    };\n    return msg;\n}\n\n// Preparar query para obtener paciente con diagnóstico\nmsg.topic = `SELECT \n    id, \n    nombre_completo, \n    edad, \n    peso,\n    genero,\n    numero_telefono,\n    email, \n    altura, \n    telegram,\n    diagnostico,\n    created_at,\n    updated_at\nFROM paciente \nWHERE id = ?\nLIMIT 1`;\n\nmsg.payload = [parseInt(patientId)];\n\nnode.log('Query PDF: ' + msg.topic);\nnode.log('Parámetros PDF: ' + JSON.stringify(msg.payload));\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 560,
+        "y": 500,
+        "wires": [
+            [
+                "mysql-get-patient-pdf"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-get-patient-pdf",
+        "type": "mysql",
+        "z": "main-flow",
+        "mydb": "mysql-config",
+        "name": "Get Patient for PDF",
+        "x": 780,
+        "y": 500,
+        "wires": [
+            [
+                "format-patient-data"
+            ]
+        ]
+    },
+    {
+        "id": "format-patient-data",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Format Patient Data",
+        "func": "node.log('Resultado consulta para PDF: ' + JSON.stringify(msg.payload));\n\nif (!msg.payload || msg.payload.length === 0) {\n    msg.statusCode = 404;\n    msg.payload = {\n        success: false,\n        message: \"Paciente no encontrado\"\n    };\n    return msg;\n}\n\nconst patient = msg.payload[0];\n\n// Procesar diagnóstico JSON\nlet diagnostico = null;\nif (patient.diagnostico) {\n    try {\n        if (typeof patient.diagnostico === 'string') {\n            diagnostico = JSON.parse(patient.diagnostico);\n        } else {\n            diagnostico = patient.diagnostico;\n        }\n    } catch (e) {\n        node.warn('Error al parsear diagnóstico JSON: ' + e.message);\n        diagnostico = null;\n    }\n}\n\n// Calcular IMC\nlet imc = 0;\nlet imcCategoria = 'No calculable';\ntry {\n    const peso = parseFloat(patient.peso);\n    const altura = parseFloat(patient.altura);\n    if (peso > 0 && altura > 0) {\n        imc = peso / (altura * altura);\n        \n        if (imc < 18.5) {\n            imcCategoria = 'Bajo peso';\n        } else if (imc < 25) {\n            imcCategoria = 'Normal';\n        } else if (imc < 30) {\n            imcCategoria = 'Sobrepeso';\n        } else if (imc < 35) {\n            imcCategoria = 'Obesidad I';\n        } else if (imc < 40) {\n            imcCategoria = 'Obesidad II';\n        } else {\n            imcCategoria = 'Obesidad III';\n        }\n    }\n} catch (e) {\n    node.warn('Error calculando IMC: ' + e.message);\n}\n\n// Evaluar riesgo cardiovascular\nlet riesgoCardiovascular = {\n    nivel: 'Bajo',\n    puntuacion: 0,\n    factores: []\n};\n\ntry {\n    const edad = parseInt(patient.edad);\n    const genero = patient.genero;\n    \n    // Factor edad\n    if ((genero === 'M' && edad >= 45) || (genero === 'F' && edad >= 55)) {\n        riesgoCardiovascular.factores.push('Edad avanzada');\n        riesgoCardiovascular.puntuacion += 2;\n    }\n    \n    // Factor IMC\n    if (imc >= 30) {\n        riesgoCardiovascular.factores.push('Obesidad');\n        riesgoCardiovascular.puntuacion += 2;\n    } else if (imc >= 25) {\n        riesgoCardiovascular.factores.push('Sobrepeso');\n        riesgoCardiovascular.puntuacion += 1;\n    }\n    \n    // Determinar nivel de riesgo\n    if (riesgoCardiovascular.puntuacion >= 4) {\n        riesgoCardiovascular.nivel = 'Alto';\n    } else if (riesgoCardiovascular.puntuacion >= 2) {\n        riesgoCardiovascular.nivel = 'Moderado';\n    }\n} catch (e) {\n    node.warn('Error evaluando riesgo: ' + e.message);\n}\n\n// Formatear fechas\nconst formatDate = (dateStr) => {\n    if (!dateStr) return 'No disponible';\n    try {\n        const date = new Date(dateStr);\n        return date.toLocaleDateString('es-ES', {\n            year: 'numeric',\n            month: 'long',\n            day: 'numeric',\n            hour: '2-digit',\n            minute: '2-digit'\n        });\n    } catch (e) {\n        return dateStr;\n    }\n};\n\n// Preparar datos para PDF\nconst pdfData = {\n    paciente: {\n        id: patient.id,\n        nombre_completo: patient.nombre_completo,\n        edad: patient.edad,\n        genero: patient.genero === 'M' ? 'Masculino' : patient.genero === 'F' ? 'Femenino' : 'Otro',\n        peso: patient.peso,\n        altura: patient.altura,\n        imc: parseFloat(imc.toFixed(1)),\n        imcCategoria: imcCategoria,\n        telefono: patient.numero_telefono,\n        email: patient.email,\n        telegram: patient.telegram || 'No especificado',\n        fechaRegistro: formatDate(patient.created_at),\n        fechaActualizacion: formatDate(patient.updated_at)\n    },\n    diagnostico: diagnostico,\n    riesgoCardiovascular: riesgoCardiovascular,\n    metadata: {\n        fechaGeneracion: new Date().toISOString(),\n        titulo: 'Reporte Médico - Sistema Experto Hipertensión Arterial'\n    }\n};\n\n// Guardar datos para el siguiente nodo\nmsg.pdfData = pdfData;\n\nnode.log('Datos preparados para PDF: ' + JSON.stringify(pdfData, null, 2));\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 500,
+        "wires": [
+            [
+                "generate-pdf-content"
+            ]
+        ]
+    },
+    {
+        "id": "generate-pdf-content",
+        "type": "function",
+        "z": "main-flow",
+        "name": "Generate PDF Content",
+        "func": "const pdfData = msg.pdfData;\nconst paciente = pdfData.paciente;\nconst diagnostico = pdfData.diagnostico;\nconst riesgo = pdfData.riesgoCardiovascular;\n\n// Generar HTML para el PDF\nconst htmlContent = `\n<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Reporte Médico - ${paciente.nombre_completo}</title>\n    <style>\n        body {\n            font-family: 'Arial', sans-serif;\n            line-height: 1.6;\n            margin: 0;\n            padding: 20px;\n            color: #333;\n            background-color: #f9f9f9;\n        }\n        .container {\n            max-width: 800px;\n            margin: 0 auto;\n            background: white;\n            padding: 30px;\n            border-radius: 10px;\n            box-shadow: 0 0 20px rgba(0,0,0,0.1);\n        }\n        .header {\n            text-align: center;\n            border-bottom: 3px solid #007bff;\n            padding-bottom: 20px;\n            margin-bottom: 30px;\n        }\n        .header h1 {\n            color: #007bff;\n            margin: 0;\n            font-size: 28px;\n        }\n        .header h2 {\n            color: #666;\n            margin: 5px 0 0 0;\n            font-weight: normal;\n        }\n        .section {\n            margin-bottom: 25px;\n            padding: 20px;\n            border-radius: 8px;\n            border-left: 4px solid #007bff;\n        }\n        .section-title {\n            font-size: 18px;\n            font-weight: bold;\n            color: #007bff;\n            margin-bottom: 15px;\n            display: flex;\n            align-items: center;\n        }\n        .section-title::before {\n            content: \"📋\";\n            margin-right: 10px;\n            font-size: 20px;\n        }\n        .personal-info { background-color: #e3f2fd; border-left-color: #2196f3; }\n        .medical-info { background-color: #e8f5e8; border-left-color: #4caf50; }\n        .diagnosis-info { background-color: #fff3e0; border-left-color: #ff9800; }\n        .risk-info { background-color: #f3e5f5; border-left-color: #9c27b0; }\n        \n        .personal-info .section-title::before { content: \"👤\"; }\n        .medical-info .section-title::before { content: \"🏥\"; }\n        .diagnosis-info .section-title::before { content: \"🩺\"; }\n        .risk-info .section-title::before { content: \"⚡\"; }\n        \n        .info-grid {\n            display: grid;\n            grid-template-columns: 1fr 1fr;\n            gap: 15px;\n            margin-top: 10px;\n        }\n        .info-item {\n            display: flex;\n            align-items: center;\n        }\n        .info-label {\n            font-weight: bold;\n            min-width: 120px;\n            color: #555;\n        }\n        .info-value {\n            color: #333;\n        }\n        .risk-high { color: #d32f2f; font-weight: bold; }\n        .risk-moderate { color: #f57c00; font-weight: bold; }\n        .risk-low { color: #388e3c; font-weight: bold; }\n        .diagnosis-messages {\n            background-color: #f8f9fa;\n            padding: 15px;\n            border-radius: 5px;\n            margin-top: 10px;\n            border: 1px solid #dee2e6;\n        }\n        .message-item {\n            margin-bottom: 10px;\n            padding: 8px;\n            border-radius: 4px;\n        }\n        .user-message {\n            background-color: #e3f2fd;\n            border-left: 3px solid #2196f3;\n        }\n        .ai-message {\n            background-color: #e8f5e8;\n            border-left: 3px solid #4caf50;\n        }\n        .footer {\n            margin-top: 40px;\n            padding-top: 20px;\n            border-top: 2px solid #eee;\n            text-align: center;\n            color: #666;\n            font-size: 12px;\n        }\n        .warning {\n            background-color: #fff3cd;\n            border: 1px solid #ffeaa7;\n            border-radius: 5px;\n            padding: 15px;\n            margin: 20px 0;\n        }\n        .warning-title {\n            font-weight: bold;\n            color: #856404;\n            margin-bottom: 5px;\n        }\n    </style>\n</head>\n<body>\n    <div class=\"container\">\n        <div class=\"header\">\n            <h1>Sistema Experto: Hipertensión Arterial</h1>\n            <h2>Reporte Médico Completo</h2>\n            <p><strong>Paciente:</strong> ${paciente.nombre_completo} | <strong>ID:</strong> ${paciente.id}</p>\n            <p><strong>Fecha de generación:</strong> ${new Date().toLocaleDateString('es-ES', {\n                year: 'numeric',\n                month: 'long',\n                day: 'numeric',\n                hour: '2-digit',\n                minute: '2-digit'\n            })}</p>\n        </div>\n\n        <div class=\"section personal-info\">\n            <div class=\"section-title\">Información Personal</div>\n            <div class=\"info-grid\">\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Nombre:</span>\n                    <span class=\"info-value\">${paciente.nombre_completo}</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Edad:</span>\n                    <span class=\"info-value\">${paciente.edad} años</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Género:</span>\n                    <span class=\"info-value\">${paciente.genero}</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Email:</span>\n                    <span class=\"info-value\">${paciente.email}</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Teléfono:</span>\n                    <span class=\"info-value\">${paciente.telefono}</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Telegram:</span>\n                    <span class=\"info-value\">${paciente.telegram}</span>\n                </div>\n            </div>\n        </div>\n\n        <div class=\"section medical-info\">\n            <div class=\"section-title\">Información Médica</div>\n            <div class=\"info-grid\">\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Peso:</span>\n                    <span class=\"info-value\">${paciente.peso} kg</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Altura:</span>\n                    <span class=\"info-value\">${paciente.altura} m</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">IMC:</span>\n                    <span class=\"info-value\">${paciente.imc} kg/m² (${paciente.imcCategoria})</span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Registro:</span>\n                    <span class=\"info-value\">${paciente.fechaRegistro}</span>\n                </div>\n            </div>\n        </div>\n\n        <div class=\"section risk-info\">\n            <div class=\"section-title\">Evaluación de Riesgo Cardiovascular</div>\n            <div class=\"info-grid\">\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Nivel de Riesgo:</span>\n                    <span class=\"info-value risk-${riesgo.nivel.toLowerCase()}\">\n                        ${riesgo.nivel === 'Alto' ? '🚨' : riesgo.nivel === 'Moderado' ? '⚠️' : '✅'} \n                        ${riesgo.nivel}\n                    </span>\n                </div>\n                <div class=\"info-item\">\n                    <span class=\"info-label\">Puntuación:</span>\n                    <span class=\"info-value\">${riesgo.puntuacion}/6</span>\n                </div>\n            </div>\n            <div style=\"margin-top: 15px;\">\n                <span class=\"info-label\">Factores de riesgo identificados:</span>\n                <ul style=\"margin: 10px 0; padding-left: 20px;\">\n                    ${riesgo.factores.length > 0 ? \n                        riesgo.factores.map(factor => `<li>${factor}</li>`).join('') : \n                        '<li>Ninguno identificado</li>'\n                    }\n                </ul>\n            </div>\n        </div>\n\n        ${diagnostico ? `\n        <div class=\"section diagnosis-info\">\n            <div class=\"section-title\">Historial de Diagnósticos</div>\n            ${generateDiagnosisHTML(diagnostico)}\n        </div>\n        ` : '<div class=\"section diagnosis-info\"><div class=\"section-title\">Historial de Diagnósticos</div><p>No hay diagnósticos registrados.</p></div>'}\n\n        <div class=\"warning\">\n            <div class=\"warning-title\">⚠️ Importante</div>\n            <p>Este reporte ha sido generado automáticamente por el Sistema Experto de Hipertensión Arterial. \n            La información aquí contenida es de carácter preliminar y NO sustituye la consulta médica profesional. \n            Siempre consulte con un médico calificado para un diagnóstico definitivo y tratamiento adecuado.</p>\n        </div>\n\n        <div class=\"footer\">\n            <p>Sistema Experto: Hipertensión Arterial | Generado el ${new Date().toLocaleDateString('es-ES')}</p>\n            <p>Este documento contiene información médica confidencial</p>\n        </div>\n    </div>\n</body>\n</html>`;\n\n// Función auxiliar para generar HTML de diagnósticos\nfunction generateDiagnosisHTML(diagnostico) {\n    if (!diagnostico) return '<p>No hay diagnósticos registrados.</p>';\n    \n    let html = '';\n    \n    if (Array.isArray(diagnostico)) {\n        // Múltiples sesiones\n        diagnostico.forEach((sesion, index) => {\n            html += `<h4>Sesión ${index + 1}</h4>`;\n            html += generateSingleDiagnosisHTML(sesion);\n        });\n    } else {\n        // Sesión única\n        html += generateSingleDiagnosisHTML(diagnostico);\n    }\n    \n    return html;\n}\n\nfunction generateSingleDiagnosisHTML(sesion) {\n    let html = '<div class=\"diagnosis-messages\">';\n    \n    if (sesion.timestamp) {\n        html += `<p><strong>📅 Fecha:</strong> ${new Date(sesion.timestamp).toLocaleDateString('es-ES', {\n            year: 'numeric',\n            month: 'long',\n            day: 'numeric',\n            hour: '2-digit',\n            minute: '2-digit'\n        })}</p>`;\n    }\n    \n    if (sesion.session_id) {\n        html += `<p><strong>🆔 ID de Sesión:</strong> ${sesion.session_id}</p>`;\n    }\n    \n    if (sesion.messages && Array.isArray(sesion.messages)) {\n        html += '<div style=\"margin-top: 15px;\">';\n        sesion.messages.forEach(message => {\n            if (typeof message === 'string') {\n                if (message.includes('👤 Usuario:')) {\n                    html += `<div class=\"message-item user-message\">${message.replace('👤 Usuario:', '<strong>👤 Paciente:</strong>')}</div>`;\n                } else if (message.includes('🤖 IA Médica:')) {\n                    html += `<div class=\"message-item ai-message\">${message.replace('🤖 IA Médica:', '<strong>🤖 Sistema IA:</strong>')}</div>`;\n                } else {\n                    html += `<div class=\"message-item\">${message}</div>`;\n                }\n            }\n        });\n        html += '</div>';\n    }\n    \n    html += '</div>';\n    return html;\n}\n\n// Preparar respuesta\nmsg.payload = {\n    success: true,\n    html: htmlContent,\n    filename: `reporte_medico_${paciente.nombre_completo.replace(/\\s+/g, '_')}_${paciente.id}_${new Date().toISOString().split('T')[0]}.pdf`,\n    patient_name: paciente.nombre_completo,\n    patient_id: paciente.id\n};\n\nmsg.statusCode = 200;\n\nnode.log('HTML generado para PDF de ' + paciente.nombre_completo);\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1220,
+        "y": 500,
+        "wires": [
+            [
+                "http-response-1"
+            ]
+        ]
+    },
+    {
+        "id": "mysql-config",
+        "type": "MySQLdatabase",
+        "name": "Sistema Hipertensión DB",
+        "host": "mydatabasesql.cr8ii0e0m53f.us-east-2.rds.amazonaws.com",
+        "port": "3306",
+        "db": "dbClinica",
+        "tz": "America/Tegucigalpa",
+        "charset": "utf8mb4"
+    }
+]

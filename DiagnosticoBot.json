@@ -1,0 +1,168 @@
+[
+    {
+        "id": "9ce959551585af30",
+        "type": "tab",
+        "label": "BD A TM",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "44c849ca18c80da7",
+        "type": "mysql",
+        "z": "9ce959551585af30",
+        "mydb": "eaf2428be4b9755c",
+        "name": "base_de_datos",
+        "x": 680,
+        "y": 200,
+        "wires": [
+            [
+                "28fb5d47bb8bd1d4",
+                "0e29f0aecae07aa1"
+            ]
+        ]
+    },
+    {
+        "id": "541b0e326a171507",
+        "type": "telegram receiver",
+        "z": "9ce959551585af30",
+        "name": "ID_USUARIO",
+        "bot": "1d3ae436e03f18dc",
+        "saveDataDir": "",
+        "filterCommands": false,
+        "x": 110,
+        "y": 180,
+        "wires": [
+            [
+                "301cfd7a5c6c17f3"
+            ],
+            [
+                "4c38e735349f9d84"
+            ]
+        ]
+    },
+    {
+        "id": "301cfd7a5c6c17f3",
+        "type": "function",
+        "z": "9ce959551585af30",
+        "name": "function 7",
+        "func": "// Recibe del nodo Telegram el chatID y el usuario para busqueda en la bd\nlet chat_id = msg.payload.chatId;    // ChatId\nlet email = msg.payload.content.trim();    // El contenido del mensaje (correo)\n\n// Si falta algo, aborta\nif (!chat_id || !email) {\n    node.error(\"Falta chat_id o email en el mensaje\", msg);\n    return null;\n}\n\n//Query para obtener el diagnostico filtrado por email.\nmsg.topic = \"SELECT nombre_completo, edad, numero_telefono, diagnostico FROM paciente WHERE email = ?\";\nmsg.payload = [email];\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 180,
+        "wires": [
+            [
+                "44c849ca18c80da7"
+            ]
+        ]
+    },
+    {
+        "id": "4c38e735349f9d84",
+        "type": "debug",
+        "z": "9ce959551585af30",
+        "name": "debug 5",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 220,
+        "y": 280,
+        "wires": []
+    },
+    {
+        "id": "28fb5d47bb8bd1d4",
+        "type": "debug",
+        "z": "9ce959551585af30",
+        "name": "debug 6",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 840,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "69c22fd50e5fb4c1",
+        "type": "telegram sender",
+        "z": "9ce959551585af30",
+        "name": "",
+        "bot": "1d3ae436e03f18dc",
+        "haserroroutput": false,
+        "outputs": 1,
+        "x": 1090,
+        "y": 420,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "0e29f0aecae07aa1",
+        "type": "function",
+        "z": "9ce959551585af30",
+        "name": "function 9",
+        "func": "// Obtener el chatId desde el mensaje original\nlet chatId = msg.originalMessage.chat.id;\n\n// Crear el texto del mensaje que enviará el bot\nlet texto;\nif (!msg.payload || msg.payload.length === 0) {\n    texto = \"❌ No se encontró ningún paciente con ese correo.\";\n} else {\n    let p = msg.payload[0]; // Se obtiene de la BD un array con índice 0\n    // Para obtener (nombre, edad, telefono, diagnostico)\n\n    // Validación para obtener el diagnóstico\n    let diagnosticoTexto = \"\";\n    if (p.diagnostico && p.diagnostico.diagnostico) {\n        diagnosticoTexto = p.diagnostico.diagnostico;\n    } else {\n        diagnosticoTexto = \"⚠️ No se pudo leer el diagnóstico.\";\n    }\n\n    texto = `✅ Paciente encontrado:\\n` +\n            `👤 Nombre: ${p.nombre_completo}\\n` +\n            `🎂 Edad: ${p.edad}\\n` +\n            `📞 Teléfono: ${p.numero_telefono}\\n\\n` +\n            `📋 Diagnóstico:\\n${diagnosticoTexto}`;\n}\n\n// Formato que el Telegram Sender espera para enviar al bot.\nmsg.payload = {\n    chatId: chatId,\n    type: \"message\",\n    content: texto\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1000,
+        "y": 180,
+        "wires": [
+            [
+                "69c22fd50e5fb4c1"
+            ]
+        ]
+    },
+    {
+        "id": "eaf2428be4b9755c",
+        "type": "MySQLdatabase",
+        "name": "dbClinica",
+        "host": "mydatabasesql.cr8ii0e0m53f.us-east-2.rds.amazonaws.com",
+        "port": "3306",
+        "db": "dbClinica",
+        "tz": "",
+        "charset": "utf8mb4"
+    },
+    {
+        "id": "1d3ae436e03f18dc",
+        "type": "telegram bot",
+        "botname": "Erick_Mendez",
+        "usernames": "",
+        "chatids": "",
+        "baseapiurl": "",
+        "testenvironment": false,
+        "updatemode": "polling",
+        "pollinterval": 300,
+        "usesocks": false,
+        "sockshost": "",
+        "socksprotocol": "socks5",
+        "socksport": 6667,
+        "socksusername": "anonymous",
+        "sockspassword": "",
+        "bothost": "",
+        "botpath": "",
+        "localbothost": "0.0.0.0",
+        "localbotport": 8443,
+        "publicbotport": 8443,
+        "privatekey": "",
+        "certificate": "",
+        "useselfsignedcertificate": false,
+        "sslterminated": false,
+        "verboselogging": false
+    }
+]
